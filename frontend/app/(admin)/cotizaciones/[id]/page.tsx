@@ -14,6 +14,8 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { useCotizacion, useProcederCotizacion, useUpdateCotizacionItem } from "@/hooks/use-pedidos"
 import { useCotizadorConfig } from "@/hooks/use-productos"
 import { formatMXN } from "@/lib/cotizador/calculos"
+import { formatoHora, formatoHoras, sumarHoras } from "@/lib/agenda"
+import { AvisoDisponibilidad } from "@/components/agenda/aviso-disponibilidad"
 import { FormularioProducto, type FormularioDefaultValues } from "@/app/(admin)/cotizador/_components/formulario-producto"
 import type { Categoria, CotizacionItem, TipoCalculo } from "@/types"
 
@@ -44,6 +46,7 @@ function defaultValuesDesdeItem(item: CotizacionItem): FormularioDefaultValues {
     descripcion: item.descripcion,
     cantidad: item.cantidad,
     ...(detalles.inputs ?? {}),
+    horas_trabajo: item.horas_trabajo === null ? null : Number(item.horas_trabajo),
   }
 }
 
@@ -75,6 +78,7 @@ export default function CotizacionDetallePage() {
           costo: resultado.costo,
           ganancia: resultado.ganancia,
           margen: resultado.margen,
+          horas_trabajo: resultado.horas_trabajo,
           detalles: resultado.detalles,
         },
       },
@@ -167,7 +171,13 @@ export default function CotizacionDetallePage() {
           </div>
           <div>
             <p className="text-muted-foreground text-xs">Fecha de entrega</p>
-            <p className="font-medium">{cotizacion.fecha_entrega ?? "—"}</p>
+            <p className="font-medium">
+              {cotizacion.fecha_entrega ?? "—"}
+              {cotizacion.hora_entrega && ` · ${formatoHora(cotizacion.hora_entrega)}`}
+            </p>
+            {cotizacion.listo_dia_antes && (
+              <p className="text-xs text-muted-foreground">Listo un día antes</p>
+            )}
           </div>
           <div>
             <p className="text-muted-foreground text-xs">Anticipo</p>
@@ -207,6 +217,9 @@ export default function CotizacionDetallePage() {
                     {item.cantidad} × {formatMXN(Number(item.precio_unit))}
                     <span className="ml-2">· IVA {item.iva_pct}%: {formatMXN(Number(item.iva))}</span>
                     <span className="ml-2">· Costo: {formatMXN(Number(item.costo))}</span>
+                    <span className="ml-2">
+                      · {item.horas_trabajo === null ? "Sin horas" : formatoHoras(Number(item.horas_trabajo))}
+                    </span>
                   </p>
                 </div>
                 <div className="text-right shrink-0">
@@ -255,6 +268,16 @@ export default function CotizacionDetallePage() {
           </div>
         </CardContent>
       </Card>
+
+      {/* La agenda pudo llenarse desde que se cotizó: se revisa antes de proceder */}
+      {!cotizacion.pedido_id && (
+        <AvisoDisponibilidad
+          fecha={cotizacion.fecha_entrega}
+          horas={sumarHoras(cotizacion.items)}
+          faltanHoras={cotizacion.items.some((i) => i.horas_trabajo === null)}
+          listoDiaAntes={cotizacion.listo_dia_antes}
+        />
+      )}
 
       {/* Banner pedido */}
       {cotizacion.pedido_id ? (

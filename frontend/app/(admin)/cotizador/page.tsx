@@ -8,6 +8,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { z } from "zod"
 
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
@@ -22,6 +23,8 @@ import { useCotizadorConfig } from "@/hooks/use-productos"
 import { useCrearCotizacion } from "@/hooks/use-pedidos"
 import { useClientes } from "@/hooks/use-clientes"
 import { totalesCarrito, formatMXN, aplicarDescuento } from "@/lib/cotizador/calculos"
+import { aHoras, sumarHoras } from "@/lib/agenda"
+import { AvisoDisponibilidad } from "@/components/agenda/aviso-disponibilidad"
 import { FormularioProducto } from "./_components/formulario-producto"
 import type { Categoria, CarritoItem, Cliente } from "@/types"
 import { nanoid } from "@/lib/utils"
@@ -31,6 +34,8 @@ const schemaDatosCliente = z.object({
   telefono: z.string().optional(),
   email: z.string().email("Email inválido").optional().or(z.literal("")),
   fecha_entrega: z.string().optional(),
+  hora_entrega: z.string().optional(),
+  listo_dia_antes: z.boolean().optional(),
   anticipo: z.number().min(0).optional(),
   forma_pago: z.enum(["efectivo", "transferencia", "tarjeta"]).optional(),
   notas: z.string().optional(),
@@ -139,11 +144,18 @@ export default function CotizadorPage() {
     )
   }
 
+  function actualizarHoras(id: string, texto: string) {
+    setCarrito((prev) =>
+      prev.map((item) => (item._id === id ? { ...item, horas_trabajo: aHoras(texto) } : item))
+    )
+  }
+
   async function confirmarCotizacion(datos: DatosCliente) {
     const cotizacion = await crearCotizacion.mutateAsync({
       cliente_id: clienteSeleccionado?.id ?? null,
       ...datos,
       fecha_entrega: datos.fecha_entrega || undefined,
+      hora_entrega: datos.hora_entrega || undefined,
       total: totales.total,
       costo: totales.costo,
       iva: totales.iva,
@@ -162,6 +174,7 @@ export default function CotizadorPage() {
         costo: item.costo,
         ganancia: item.ganancia,
         margen: item.margen,
+        horas_trabajo: item.horas_trabajo,
         detalles: item.descuento_pct ? { ...item.detalles, descuento_pct: item.descuento_pct } : item.detalles,
       })),
     })
@@ -406,7 +419,7 @@ export default function CotizadorPage() {
         setDialogoAbierto(open)
         if (!open) setDropdownAbierto(false)
       }}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Datos del cliente</DialogTitle>
           </DialogHeader>
@@ -469,15 +482,65 @@ export default function CotizadorPage() {
               )}
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-2">
+              <Label htmlFor="telefono">Teléfono</Label>
+              <Input id="telefono" {...form.register("telefono")} />
+            </div>
+
+            {/* Entrega y carga de trabajo */}
+            <div className="space-y-3 rounded-lg border p-3">
               <div className="space-y-2">
-                <Label htmlFor="telefono">Teléfono</Label>
-                <Input id="telefono" {...form.register("telefono")} />
+                <p className="text-sm font-medium">Horas de trabajo por producto</p>
+                {carrito.map((item) => (
+                  <div key={item._id} className="flex items-center gap-2">
+                    <Label htmlFor={`horas-${item._id}`} className="flex-1 min-w-0 break-words text-sm font-normal">
+                      {item.cantidad} × {item.descripcion || item.nombre_producto}
+                    </Label>
+                    <Input
+                      id={`horas-${item._id}`}
+                      type="number"
+                      min={0}
+                      step={0.25}
+                      value={item.horas_trabajo ?? ""}
+                      onChange={(e) => actualizarHoras(item._id, e.target.value)}
+                      placeholder="—"
+                      className="h-8 w-20 text-sm"
+                    />
+                    <span className="text-xs text-muted-foreground">h</span>
+                  </div>
+                ))}
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="fecha_entrega">Entrega</Label>
-                <Input id="fecha_entrega" type="date" {...form.register("fecha_entrega")} />
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-2">
+                  <Label htmlFor="fecha_entrega">Fecha de entrega</Label>
+                  <Input id="fecha_entrega" type="date" {...form.register("fecha_entrega")} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="hora_entrega">Hora</Label>
+                  <Input id="hora_entrega" type="time" {...form.register("hora_entrega")} />
+                </div>
               </div>
+
+              <div className="flex items-start gap-2">
+                <Checkbox
+                  id="listo_dia_antes"
+                  className="mt-0.5"
+                  checked={form.watch("listo_dia_antes") ?? false}
+                  onCheckedChange={(v) => form.setValue("listo_dia_antes", v === true)}
+                />
+                <Label htmlFor="listo_dia_antes" className="text-sm font-normal leading-snug">
+                  Debe quedar listo un día antes (pintura, secado…)
+                </Label>
+              </div>
+
+              <AvisoDisponibilidad
+                fecha={form.watch("fecha_entrega")}
+                horas={sumarHoras(carrito)}
+                faltanHoras={carrito.some((i) => i.horas_trabajo === null)}
+                listoDiaAntes={form.watch("listo_dia_antes") ?? false}
+                onUsarFecha={(fecha) => form.setValue("fecha_entrega", fecha)}
+              />
             </div>
 
             <div className="grid grid-cols-2 gap-3">

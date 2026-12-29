@@ -13,6 +13,7 @@ import {
   calcularManual,
   formatMXN,
 } from "@/lib/cotizador/calculos"
+import { aHoras } from "@/lib/agenda"
 import type { Categoria, CarritoItem, ConfiguracionSistema } from "@/types"
 
 export interface FormularioDefaultValues {
@@ -23,6 +24,7 @@ export interface FormularioDefaultValues {
   material?: string
   medida?: string
   horas?: number
+  horas_trabajo?: number | null
   materiales?: number
   extras?: number
   margenExtra?: number
@@ -65,6 +67,8 @@ export function FormularioProducto({ categoria, config, carritoTiered, onAgregar
   const [material, setMaterial] = useState(dv.material ?? "")
   const [medida, setMedida] = useState(dv.medida ?? "")
   const [horas, setHoras] = useState(dv.horas ?? 1)
+  // Texto y no número: vacío significa "sin capturar", distinto de 0
+  const [horasTrabajo, setHorasTrabajo] = useState(dv.horas_trabajo?.toString() ?? "")
   const [materiales, setMateriales] = useState(dv.materiales ?? 0)
   const [extras, setExtras] = useState(dv.extras ?? 0)
   const [margenExtra, setMargenExtra] = useState(dv.margenExtra ?? 0)
@@ -153,6 +157,7 @@ export function FormularioProducto({ categoria, config, carritoTiered, onAgregar
       costo: resultado.costo,
       ganancia: resultado.ganancia,
       margen: resultado.margen,
+      horas_trabajo: categoria.tipo_calculo === "por_hora" ? horas : aHoras(horasTrabajo),
       detalles: {
         inputs: {
           ancho, alto, material, medida, horas, materiales, extras, margenExtra, urgencia,
@@ -359,6 +364,26 @@ export function FormularioProducto({ categoria, config, carritoTiered, onAgregar
             <Label className="text-xs">Costo ($)</Label>
             <Input type="number" min={0} value={costoManual} onChange={(e) => setCostoManual(Number(e.target.value))} className="h-8 text-sm" />
           </div>
+        </div>
+      )}
+
+      {/* Tiempo de trabajo — en "por hora" ya se captura arriba */}
+      {categoria.tipo_calculo !== "por_hora" && (
+        <div className="space-y-1">
+          <Label htmlFor="horas-trabajo" className="text-xs">Horas de trabajo (total)</Label>
+          <Input
+            id="horas-trabajo"
+            type="number"
+            min={0}
+            step={0.25}
+            value={horasTrabajo}
+            onChange={(e) => setHorasTrabajo(e.target.value)}
+            placeholder="Ej. 2.5"
+            className="h-8 text-sm"
+          />
+          <p className="text-[11px] text-muted-foreground">
+            Para todas las piezas. Se usa para calcular la carga de tu agenda.
+          </p>
         </div>
       )}
 

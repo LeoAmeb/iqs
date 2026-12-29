@@ -24,12 +24,13 @@ export function useProduccion(params?: ProduccionParams) {
 export function useActualizarEstatusProduccion(id: number) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (payload: { estatus_produccion: EstatusProduccion; nota?: string }) =>
+    mutationFn: (payload: { estatus_produccion?: EstatusProduccion; horas_trabajo?: number | null; nota?: string }) =>
       api.patch<ProduccionItem>(API_ROUTES.produccion.detail(id), payload).then((r) => r.data),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["produccion"] })
       qc.invalidateQueries({ queryKey: ["pedidos"] })
+      qc.invalidateQueries({ queryKey: ["agenda"] })
     },
-    onError: () => toast.error("Error al actualizar el estatus"),
+    onError: () => toast.error("Error al actualizar el ítem"),
   })
 }
