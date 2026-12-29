@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import timedelta
 
 from django.db.models import F
 from django.utils import timezone
@@ -83,12 +83,6 @@ class CotizacionViewSet(ListModelMixin, RetrieveModelMixin, GenericViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        fecha_entrega = cotizacion.fecha_entrega
-        if fecha_entrega and (fecha_entrega - date.today()) <= timedelta(days=2):
-            estatus_inicial = EstatusPedido.PROXIMO
-        else:
-            estatus_inicial = EstatusPedido.PENDIENTE
-
         pedido = Pedido.objects.create(
             folio=cotizacion.folio,
             cotizacion=cotizacion,
@@ -97,10 +91,11 @@ class CotizacionViewSet(ListModelMixin, RetrieveModelMixin, GenericViewSet):
             telefono=cotizacion.telefono,
             fecha_entrega=cotizacion.fecha_entrega,
             hora_entrega=cotizacion.hora_entrega,
+            listo_dia_antes=cotizacion.listo_dia_antes,
             anticipo=cotizacion.anticipo,
             forma_pago=cotizacion.forma_pago,
             notas=cotizacion.notas,
-            estatus=estatus_inicial,
+            estatus=Pedido.estatus_por_fecha(cotizacion.fecha_entrega),
             total=cotizacion.total,
             costo=cotizacion.costo,
             creado_por=request.user,
@@ -116,6 +111,7 @@ class CotizacionViewSet(ListModelMixin, RetrieveModelMixin, GenericViewSet):
                 precio_unit=item.precio_unit,
                 total=item.total,
                 costo=item.costo,
+                horas_trabajo=item.horas_trabajo,
                 detalles=item.detalles,
             )
 

@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django.db import transaction
 from rest_framework import serializers
 
@@ -6,6 +8,7 @@ from apps.productos.models import Categoria
 from apps.ventas.models import (
     Cotizacion,
     CotizacionItem,
+    EstatusPedido,
     FolioCounter,
     FormaPago,
     Pedido,
@@ -33,6 +36,9 @@ class CotizacionItemCreateSerializer(serializers.Serializer):
     costo = serializers.DecimalField(max_digits=10, decimal_places=2, default=0)
     ganancia = serializers.DecimalField(max_digits=10, decimal_places=2, default=0)
     margen = serializers.DecimalField(max_digits=5, decimal_places=2, default=0)
+    horas_trabajo = serializers.DecimalField(
+        max_digits=6, decimal_places=2, min_value=Decimal("0"), required=False, allow_null=True
+    )
     detalles = serializers.JSONField(default=dict)
 
 
@@ -54,6 +60,7 @@ class CotizacionCreateSerializer(serializers.Serializer):
 
     fecha_entrega = serializers.DateField(required=False, allow_null=True)
     hora_entrega = serializers.TimeField(required=False, allow_null=True)
+    listo_dia_antes = serializers.BooleanField(default=False)
     anticipo = serializers.DecimalField(max_digits=10, decimal_places=2, default=0)
     forma_pago = serializers.ChoiceField(choices=FormaPago.choices, allow_blank=True, default="")
     notas = serializers.CharField(allow_blank=True, default="")
@@ -103,6 +110,7 @@ class CotizacionCreateSerializer(serializers.Serializer):
             email=validated_data.get("email", ""),
             fecha_entrega=validated_data.get("fecha_entrega"),
             hora_entrega=validated_data.get("hora_entrega"),
+            listo_dia_antes=validated_data.get("listo_dia_antes", False),
             anticipo=validated_data.get("anticipo", 0),
             forma_pago=validated_data.get("forma_pago", ""),
             notas=validated_data.get("notas", ""),
@@ -130,6 +138,7 @@ class CotizacionCreateSerializer(serializers.Serializer):
                 costo=item_data.get("costo", 0),
                 ganancia=item_data.get("ganancia", 0),
                 margen=item_data.get("margen", 0),
+                horas_trabajo=item_data.get("horas_trabajo"),
                 detalles=item_data.get("detalles", {}),
             )
 
@@ -150,6 +159,7 @@ class CotizacionItemUpdateSerializer(serializers.ModelSerializer):
             "costo",
             "ganancia",
             "margen",
+            "horas_trabajo",
             "detalles",
         ]
 
@@ -160,7 +170,6 @@ class CotizacionItemUpdateSerializer(serializers.ModelSerializer):
 
     @staticmethod
     def _recalcular_totales_cotizacion(cotizacion):
-        from decimal import Decimal
         from django.db.models import Sum
 
         agg = cotizacion.items.aggregate(
@@ -203,6 +212,7 @@ class PedidoItemSerializer(serializers.ModelSerializer):
             "precio_unit",
             "total",
             "costo",
+            "horas_trabajo",
             "detalles",
             "estatus_produccion",
             "logs",
@@ -227,6 +237,7 @@ class PedidoSerializer(serializers.ModelSerializer):
             "telefono",
             "fecha_entrega",
             "hora_entrega",
+            "listo_dia_antes",
             "anticipo",
             "forma_pago",
             "notas",
@@ -258,6 +269,7 @@ class PedidoListSerializer(serializers.ModelSerializer):
             "telefono",
             "fecha_entrega",
             "hora_entrega",
+            "listo_dia_antes",
             "anticipo",
             "forma_pago",
             "estatus",
@@ -278,11 +290,23 @@ class PedidoUpdateSerializer(serializers.ModelSerializer):
             "telefono",
             "fecha_entrega",
             "hora_entrega",
+            "listo_dia_antes",
             "anticipo",
             "forma_pago",
             "notas",
             "estatus",
         ]
+
+    def update(self, instance: Pedido, validated_data: dict) -> Pedido:
+        # Al reprogramar un pedido sin iniciar, "Próximo" debe seguir a la fecha nueva
+        nueva = validated_data.get("fecha_entrega", instance.fecha_entrega)
+        if (
+            nueva != instance.fecha_entrega
+            and "estatus" not in validated_data
+            and instance.estatus in (EstatusPedido.PENDIENTE, EstatusPedido.PROXIMO)
+        ):
+            validated_data["estatus"] = Pedido.estatus_por_fecha(nueva)
+        return super().update(instance, validated_data)
 
 
 class CotizacionListSerializer(serializers.ModelSerializer):
@@ -341,6 +365,7 @@ class CotizacionItemSerializer(serializers.ModelSerializer):
             "costo",
             "ganancia",
             "margen",
+            "horas_trabajo",
             "detalles",
             "created_at",
             "updated_at",
@@ -364,6 +389,7 @@ class CotizacionSerializer(serializers.ModelSerializer):
             "email",
             "fecha_entrega",
             "hora_entrega",
+            "listo_dia_antes",
             "anticipo",
             "forma_pago",
             "notas",
@@ -419,7 +445,7 @@ class ProduccionItemUpdateSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = PedidoItem
-        fields = ["estatus_produccion", "nota"]
+        fields = ["estatus_produccion", "horas_trabajo", "nota"]
 
     def update(self, instance, validated_data):
         nota = validated_data.pop("nota", "")

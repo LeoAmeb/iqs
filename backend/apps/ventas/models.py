@@ -1,4 +1,9 @@
+from datetime import date, timedelta
+from decimal import Decimal
+
+from django.core.validators import MinValueValidator
 from django.db import models
+from django.utils import timezone
 
 
 class FormaPago(models.TextChoices):
@@ -59,6 +64,8 @@ class Cotizacion(models.Model):
     email = models.EmailField(blank=True, default="")
     fecha_entrega = models.DateField(null=True, blank=True)
     hora_entrega = models.TimeField(null=True, blank=True)
+    # El trabajo debe terminar el día anterior a la entrega (ej. pintura que seca)
+    listo_dia_antes = models.BooleanField(default=False)
     anticipo = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     forma_pago = models.CharField(
         max_length=20, choices=FormaPago.choices, blank=True, default=""
@@ -111,6 +118,8 @@ class Pedido(models.Model):
     telefono = models.CharField(max_length=50, blank=True, default="")
     fecha_entrega = models.DateField(null=True, blank=True)
     hora_entrega = models.TimeField(null=True, blank=True)
+    # El trabajo debe terminar el día anterior a la entrega (ej. pintura que seca)
+    listo_dia_antes = models.BooleanField(default=False)
     anticipo = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     forma_pago = models.CharField(
         max_length=20, choices=FormaPago.choices, blank=True, default=""
@@ -151,6 +160,13 @@ class Pedido(models.Model):
     @property
     def is_active(self) -> bool:
         return self.deleted_at is None
+
+    @staticmethod
+    def estatus_por_fecha(fecha_entrega: date | None) -> str:
+        """Estatus de un pedido sin iniciar según lo cerca que está su entrega."""
+        if fecha_entrega and fecha_entrega - timezone.localdate() <= timedelta(days=2):
+            return EstatusPedido.PROXIMO
+        return EstatusPedido.PENDIENTE
 
     def recalcular_estatus(self) -> None:
         """Deriva el estatus del pedido desde el progreso de sus ítems."""
@@ -201,6 +217,10 @@ class CotizacionItem(models.Model):
     costo = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     ganancia = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     margen = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    # Horas totales de la línea (no por pieza). NULL = sin capturar; 0 = no requiere trabajo
+    horas_trabajo = models.DecimalField(
+        max_digits=6, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(Decimal("0"))]
+    )
     detalles = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -237,6 +257,10 @@ class PedidoItem(models.Model):
     precio_unit = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     total = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     costo = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    # Horas totales de la línea (no por pieza). NULL = sin capturar; 0 = no requiere trabajo
+    horas_trabajo = models.DecimalField(
+        max_digits=6, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(Decimal("0"))]
+    )
     detalles = models.JSONField(default=dict, blank=True)
     estatus_produccion = models.CharField(
         max_length=20,
