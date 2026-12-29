@@ -20,6 +20,7 @@ import {
   useUpdateConfiguracionSistema,
 } from "@/hooks/use-productos"
 import { CapacidadAgenda } from "./_components/capacidad-agenda"
+import { DocumentoCotizacion } from "./_components/documento-cotizacion"
 import { WizardCategoria } from "./_components/wizard-categoria"
 import type { Categoria, ConfiguracionSistema, TipoCalculo } from "@/types"
 
@@ -189,6 +190,8 @@ export default function ConfiguracionPage() {
       <ConfiguracionSistemaForm />
 
       <CapacidadAgenda />
+
+      <DocumentoCotizacion />
 
       <Separator />
 

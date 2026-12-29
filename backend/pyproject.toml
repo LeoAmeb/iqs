@@ -17,9 +17,10 @@ dependencies = [
     "python-decouple==3.8",
     "gunicorn==23.*",
     "django-auditlog==3.*",
-    "Pillow==11.*",
+    "pillow==13.*",
     "django-filter==24.*",
     "dj-database-url==2.*",
+    "reportlab==4.*",
 ]
 
 [dependency-groups]
@@ -37,6 +38,7 @@ dev = [
     "ipython==8.*",
     "django-extensions==3.*",
     "pytest-xdist==3.*",
+    "pypdf==7.*",
 ]
 
 # ─── Ruff ─────────────────────────────────────────────────────────────────────

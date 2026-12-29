@@ -1,11 +1,14 @@
 from decimal import Decimal
 
 from django.db import transaction
+from django.utils import timezone
 from rest_framework import serializers
 
 from apps.clientes.models import Cliente
 from apps.productos.models import Categoria
+from apps.ventas.logo import LogoInvalido, normalizar_logo
 from apps.ventas.models import (
+    ConfiguracionCotizacion,
     Cotizacion,
     CotizacionItem,
     EstatusPedido,
@@ -15,6 +18,39 @@ from apps.ventas.models import (
     PedidoItem,
     PedidoItemLog,
 )
+
+
+def validar_fecha_validez(value):
+    if value and value < timezone.localdate():
+        raise serializers.ValidationError("La fecha de validez no puede ser anterior a hoy.")
+    return value
+
+
+class ConfiguracionCotizacionSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ConfiguracionCotizacion
+        fields = [
+            "nombre",
+            "telefono",
+            "email",
+            "direccion",
+            "redes",
+            "condiciones",
+            "datos_pago",
+            "dias_validez",
+        ]
+
+
+class LogoSerializer(serializers.Serializer):
+    """Recibe la imagen y la deja como PNG de tamaño acotado."""
+
+    logo = serializers.FileField()
+
+    def validate_logo(self, archivo) -> bytes:
+        try:
+            return normalizar_logo(archivo)
+        except LogoInvalido as error:
+            raise serializers.ValidationError(str(error)) from error
 
 
 class CotizacionItemCreateSerializer(serializers.Serializer):
@@ -58,6 +94,8 @@ class CotizacionCreateSerializer(serializers.Serializer):
     telefono = serializers.CharField(max_length=50, allow_blank=True, default="")
     email = serializers.EmailField(allow_blank=True, default="")
 
+    # Si no se manda, se calcula con los días de validez configurados
+    fecha_validez = serializers.DateField(required=False, allow_null=True)
     fecha_entrega = serializers.DateField(required=False, allow_null=True)
     hora_entrega = serializers.TimeField(required=False, allow_null=True)
     listo_dia_antes = serializers.BooleanField(default=False)
@@ -72,6 +110,9 @@ class CotizacionCreateSerializer(serializers.Serializer):
     margen = serializers.DecimalField(max_digits=5, decimal_places=2, default=0)
 
     items = CotizacionItemCreateSerializer(many=True)
+
+    def validate_fecha_validez(self, value):
+        return validar_fecha_validez(value)
 
     def validate_items(self, value):
         if not value:
@@ -108,6 +149,8 @@ class CotizacionCreateSerializer(serializers.Serializer):
             nombre_cliente=validated_data.get("nombre_cliente", ""),
             telefono=validated_data.get("telefono", ""),
             email=validated_data.get("email", ""),
+            fecha_validez=validated_data.get("fecha_validez")
+            or ConfiguracionCotizacion.get().fecha_validez_sugerida(),
             fecha_entrega=validated_data.get("fecha_entrega"),
             hora_entrega=validated_data.get("hora_entrega"),
             listo_dia_antes=validated_data.get("listo_dia_antes", False),
@@ -143,6 +186,25 @@ class CotizacionCreateSerializer(serializers.Serializer):
             )
 
         return cotizacion
+
+
+class ProcederSerializer(serializers.Serializer):
+    confirmar_vencida = serializers.BooleanField(default=False)
+
+
+class CotizacionUpdateSerializer(serializers.ModelSerializer):
+    """Datos del documento que se pueden ajustar después de cotizar."""
+
+    class Meta:
+        model = Cotizacion
+        fields = ["fecha_validez", "notas"]
+        extra_kwargs = {"fecha_validez": {"allow_null": False}}
+
+    def validate_fecha_validez(self, value):
+        return validar_fecha_validez(value)
+
+    def to_representation(self, instance: Cotizacion) -> dict:
+        return CotizacionSerializer(instance, context=self.context).data
 
 
 class CotizacionItemUpdateSerializer(serializers.ModelSerializer):
@@ -315,6 +377,7 @@ class CotizacionListSerializer(serializers.ModelSerializer):
     creado_por_nombre = serializers.CharField(source="creado_por.full_name", read_only=True, default="")
     pedido_id = serializers.SerializerMethodField()
     items_count = serializers.SerializerMethodField()
+    vencida = serializers.BooleanField(read_only=True)
 
     class Meta:
         model = Cotizacion
@@ -324,6 +387,8 @@ class CotizacionListSerializer(serializers.ModelSerializer):
             "cliente",
             "nombre_cliente",
             "telefono",
+            "fecha_validez",
+            "vencida",
             "fecha_entrega",
             "anticipo",
             "forma_pago",
@@ -377,6 +442,7 @@ class CotizacionSerializer(serializers.ModelSerializer):
     items = CotizacionItemSerializer(many=True, read_only=True)
     creado_por_nombre = serializers.CharField(source="creado_por.full_name", read_only=True, default="")
     pedido_id = serializers.SerializerMethodField()
+    vencida = serializers.BooleanField(read_only=True)
 
     class Meta:
         model = Cotizacion
@@ -387,6 +453,8 @@ class CotizacionSerializer(serializers.ModelSerializer):
             "nombre_cliente",
             "telefono",
             "email",
+            "fecha_validez",
+            "vencida",
             "fecha_entrega",
             "hora_entrega",
             "listo_dia_antes",

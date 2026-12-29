@@ -6,6 +6,7 @@ import { ArrowLeft, ArrowRight, FileText, Pencil } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Separator } from "@/components/ui/separator"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Badge } from "@/components/ui/badge"
@@ -13,8 +14,12 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 
 import { useCotizacion, useProcederCotizacion, useUpdateCotizacionItem } from "@/hooks/use-pedidos"
 import { useCotizadorConfig } from "@/hooks/use-productos"
+import { useHasPermission } from "@/hooks/use-has-permission"
+import { PERMISSIONS } from "@/lib/permissions"
 import { formatMXN } from "@/lib/cotizador/calculos"
-import { formatoHora, formatoHoras, sumarHoras } from "@/lib/agenda"
+import { AccionesDocumento } from "./_components/acciones-documento"
+import { DialogoEditarDocumento } from "./_components/dialogo-editar-documento"
+import { fechaLarga, formatoHora, formatoHoras, sumarHoras } from "@/lib/agenda"
 import { AvisoDisponibilidad } from "@/components/agenda/aviso-disponibilidad"
 import { FormularioProducto, type FormularioDefaultValues } from "@/app/(admin)/cotizador/_components/formulario-producto"
 import type { Categoria, CotizacionItem, TipoCalculo } from "@/types"
@@ -60,7 +65,15 @@ export default function CotizacionDetallePage() {
   const updateItem = useUpdateCotizacionItem(id)
   const proceder = useProcederCotizacion()
 
+  const puedeEditar = useHasPermission(PERMISSIONS.COTIZACIONES.CREATE)
+  const [editandoDocumento, setEditandoDocumento] = useState(false)
+  const [confirmarVencida, setConfirmarVencida] = useState(false)
   const [itemEditando, setItemEditando] = useState<CotizacionItem | null>(null)
+
+  function handleProceder() {
+    if (cotizacion?.vencida) setConfirmarVencida(true)
+    else proceder.mutate({ id, confirmarVencida: false })
+  }
 
   function handleGuardarItem(resultado: Omit<import("@/types").CarritoItem, "_id">) {
     if (!itemEditando) return
@@ -124,6 +137,7 @@ export default function CotizacionDetallePage() {
             {cotizacion.pedido_id && (
               <Badge variant="secondary">Pedido generado</Badge>
             )}
+            {cotizacion.vencida && !cotizacion.pedido_id && <Badge variant="destructive">Vencida</Badge>}
           </div>
           <p className="text-sm text-muted-foreground">
             {new Date(cotizacion.created_at).toLocaleDateString("es-MX", {
@@ -140,7 +154,7 @@ export default function CotizacionDetallePage() {
           </Button>
         ) : (
           <Button
-            onClick={() => proceder.mutate(id)}
+            onClick={handleProceder}
             disabled={proceder.isPending}
           >
             {proceder.isPending ? "Generando..." : "Proceder al pedido"}
@@ -148,6 +162,28 @@ export default function CotizacionDetallePage() {
           </Button>
         )}
       </div>
+
+      {/* Documento para el cliente */}
+      <Card>
+        <CardContent className="flex flex-wrap items-center justify-between gap-3 pt-4">
+          <div className="text-sm">
+            <p className="font-medium">Documento para el cliente</p>
+            <p className={cotizacion.vencida && !cotizacion.pedido_id ? "text-destructive" : "text-muted-foreground"}>
+              {cotizacion.fecha_validez
+                ? `${cotizacion.vencida ? "Venció el" : "Válida hasta el"} ${fechaLarga(cotizacion.fecha_validez)}`
+                : "Sin fecha de validez"}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {puedeEditar && (
+              <Button size="sm" variant="outline" onClick={() => setEditandoDocumento(true)}>
+                <Pencil className="h-4 w-4 mr-1.5" /> Validez y notas
+              </Button>
+            )}
+            <AccionesDocumento id={cotizacion.id} folio={folio} />
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Datos del cliente */}
       <Card>
@@ -300,7 +336,7 @@ export default function CotizacionDetallePage() {
             </p>
           </div>
           <Button
-            onClick={() => proceder.mutate(id)}
+            onClick={handleProceder}
             disabled={proceder.isPending}
           >
             {proceder.isPending ? "Generando..." : "Proceder al pedido"}
@@ -308,6 +344,37 @@ export default function CotizacionDetallePage() {
           </Button>
         </div>
       )}
+
+      {editandoDocumento && (
+        <DialogoEditarDocumento cotizacion={cotizacion} onClose={() => setEditandoDocumento(false)} />
+      )}
+
+      {/* Confirmar que se respeta un precio vencido */}
+      <Dialog open={confirmarVencida} onOpenChange={setConfirmarVencida}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>La cotización ya venció</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            Era válida hasta el {cotizacion.fecha_validez && fechaLarga(cotizacion.fecha_validez)}. Si continúas,
+            el pedido se genera con el precio original de{" "}
+            <span className="font-semibold text-foreground">{formatMXN(Number(cotizacion.total))}</span>.
+          </p>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmarVencida(false)}>
+              Cancelar
+            </Button>
+            <Button
+              disabled={proceder.isPending}
+              onClick={() =>
+                proceder.mutate({ id, confirmarVencida: true }, { onSuccess: () => setConfirmarVencida(false) })
+              }
+            >
+              {proceder.isPending ? "Generando..." : "Respetar precio y proceder"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Sheet — editar ítem */}
       <Sheet open={!!itemEditando} onOpenChange={(open) => !open && setItemEditando(null)}>

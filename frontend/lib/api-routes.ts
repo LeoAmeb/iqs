@@ -39,6 +39,9 @@ export const API_ROUTES = {
     list: "/cotizaciones/",
     detail: (id: number | string) => `/cotizaciones/${id}/`,
     proceder: (id: number | string) => `/cotizaciones/${id}/proceder/`,
+    pdf: (id: number | string) => `/cotizaciones/${id}/pdf/`,
+    configuracion: "/configuracion-cotizacion/",
+    logo: "/configuracion-cotizacion/logo/",
   },
   cotizacionItems: {
     detail: (id: number | string) => `/cotizacion-items/${id}/`,

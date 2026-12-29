@@ -23,7 +23,9 @@ import { useCotizadorConfig } from "@/hooks/use-productos"
 import { useCrearCotizacion } from "@/hooks/use-pedidos"
 import { useClientes } from "@/hooks/use-clientes"
 import { totalesCarrito, formatMXN, aplicarDescuento } from "@/lib/cotizador/calculos"
-import { aHoras, sumarHoras } from "@/lib/agenda"
+import { addDays } from "date-fns"
+import { useConfiguracionCotizacion } from "@/hooks/use-documento-cotizacion"
+import { aHoras, isoLocal, sumarHoras } from "@/lib/agenda"
 import { AvisoDisponibilidad } from "@/components/agenda/aviso-disponibilidad"
 import { FormularioProducto } from "./_components/formulario-producto"
 import type { Categoria, CarritoItem, Cliente } from "@/types"
@@ -33,6 +35,7 @@ const schemaDatosCliente = z.object({
   nombre_cliente: z.string().min(1, "Requerido"),
   telefono: z.string().optional(),
   email: z.string().email("Email inválido").optional().or(z.literal("")),
+  fecha_validez: z.string().optional(),
   fecha_entrega: z.string().optional(),
   hora_entrega: z.string().optional(),
   listo_dia_antes: z.boolean().optional(),
@@ -47,6 +50,7 @@ export default function CotizadorPage() {
   const router = useRouter()
   const { data: config, isLoading } = useCotizadorConfig()
   const crearCotizacion = useCrearCotizacion()
+  const { data: configDocumento } = useConfiguracionCotizacion()
 
   const [carrito, setCarrito] = useState<CarritoItem[]>([])
   const [dialogoAbierto, setDialogoAbierto] = useState(false)
@@ -150,10 +154,19 @@ export default function CotizadorPage() {
     )
   }
 
+  function abrirDatosCliente() {
+    if (configDocumento && !form.getValues("fecha_validez")) {
+      form.setValue("fecha_validez", isoLocal(addDays(new Date(), configDocumento.dias_validez)))
+    }
+    setCarritoMobileAbierto(false)
+    setDialogoAbierto(true)
+  }
+
   async function confirmarCotizacion(datos: DatosCliente) {
     const cotizacion = await crearCotizacion.mutateAsync({
       cliente_id: clienteSeleccionado?.id ?? null,
       ...datos,
+      fecha_validez: datos.fecha_validez || undefined,
       fecha_entrega: datos.fecha_entrega || undefined,
       hora_entrega: datos.hora_entrega || undefined,
       total: totales.total,
@@ -281,7 +294,7 @@ export default function CotizadorPage() {
 
           <Button
             className="w-full"
-            onClick={() => { setCarritoMobileAbierto(false); setDialogoAbierto(true) }}
+            onClick={abrirDatosCliente}
           >
             Cotizar
           </Button>
@@ -575,8 +588,19 @@ export default function CotizadorPage() {
             </div>
 
             <div className="space-y-2">
+              <Label htmlFor="fecha_validez">Cotización válida hasta</Label>
+              <Input
+                id="fecha_validez"
+                type="date"
+                min={isoLocal(new Date())}
+                {...form.register("fecha_validez")}
+              />
+            </div>
+
+            <div className="space-y-2">
               <Label htmlFor="notas">Notas</Label>
               <Input id="notas" {...form.register("notas")} />
+              <p className="text-xs text-muted-foreground">El cliente las verá en el documento.</p>
             </div>
 
             <div className="rounded-lg bg-muted p-3 text-sm space-y-1">
