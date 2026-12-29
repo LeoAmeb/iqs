@@ -11,3 +11,4 @@ django-stubs[compatible-mypy]==5.*
 djangorestframework-stubs==3.*
 ipython==8.*
 django-extensions==3.*
+pypdf==7.*
