@@ -102,12 +102,16 @@ function CotizacionCard({
             {cotizacion.pedido_id && (
               <Badge variant="secondary" className="text-xs">Pedido generado</Badge>
             )}
+            {cotizacion.vencida && !cotizacion.pedido_id && (
+              <Badge variant="destructive" className="text-xs">Vencida</Badge>
+            )}
           </div>
           <p className="font-medium truncate">{cotizacion.nombre_cliente || "—"}</p>
           <p className="text-xs text-muted-foreground">
             {new Date(cotizacion.created_at).toLocaleDateString("es-MX", {
               day: "2-digit", month: "short", year: "numeric",
             })}
+            {cotizacion.fecha_validez && ` · Válida hasta: ${cotizacion.fecha_validez}`}
             {cotizacion.fecha_entrega && ` · Entrega: ${cotizacion.fecha_entrega}`}
           </p>
         </div>

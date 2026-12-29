@@ -118,15 +118,34 @@ interface CotizacionItemUpdatePayload {
 export function useProcederCotizacion() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (cotizacionId: number) =>
-      api.post<Pedido>(API_ROUTES.cotizaciones.proceder(cotizacionId)).then((r) => r.data),
+    mutationFn: ({ id, confirmarVencida }: { id: number; confirmarVencida: boolean }) =>
+      api
+        .post<Pedido>(API_ROUTES.cotizaciones.proceder(id), { confirmar_vencida: confirmarVencida })
+        .then((r) => r.data),
     onSuccess: (pedido) => {
       qc.invalidateQueries({ queryKey: ["cotizaciones"] })
       qc.invalidateQueries({ queryKey: ["pedidos"] })
       qc.invalidateQueries({ queryKey: ["agenda"] })
       toast.success(`Pedido #${String(pedido.folio).padStart(4, "0")} generado`)
     },
-    onError: () => toast.error("Error al generar el pedido"),
+    onError: () => {
+      // Pudo vencer con la pantalla abierta: se recarga para mostrar el aviso
+      qc.invalidateQueries({ queryKey: ["cotizaciones"] })
+      toast.error("Error al generar el pedido")
+    },
+  })
+}
+
+export function useUpdateCotizacion(id: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (payload: { fecha_validez?: string; notas?: string }) =>
+      api.patch<Cotizacion>(API_ROUTES.cotizaciones.detail(id), payload).then((r) => r.data),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["cotizaciones"] })
+      toast.success("Cotización actualizada")
+    },
+    onError: () => toast.error("Error al actualizar la cotización"),
   })
 }
 
@@ -167,6 +186,7 @@ interface CotizacionPayload {
   nombre_cliente?: string
   telefono?: string
   email?: string
+  fecha_validez?: string
   fecha_entrega?: string | null
   hora_entrega?: string | null
   listo_dia_antes?: boolean
@@ -189,6 +209,7 @@ export function useCrearCotizacion() {
     onSuccess: (cotizacion) => {
       qc.invalidateQueries({ queryKey: ["pedidos"] })
       qc.invalidateQueries({ queryKey: ["clientes"] })
+      qc.invalidateQueries({ queryKey: ["cotizaciones"] })
       toast.success(`Cotización #${String(cotizacion.folio).padStart(4, "0")} creada`)
     },
     onError: (error) => {

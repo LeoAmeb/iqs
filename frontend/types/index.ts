@@ -248,6 +248,9 @@ export interface CotizacionResumen {
   cliente: number | null
   nombre_cliente: string
   telefono: string
+  /** null en cotizaciones anteriores a este campo: no vencen */
+  fecha_validez: string | null
+  vencida: boolean
   fecha_entrega: string | null
   anticipo: string
   forma_pago: FormaPago
@@ -289,6 +292,9 @@ export interface Cotizacion {
   nombre_cliente: string
   telefono: string
   email: string
+  /** null en cotizaciones anteriores a este campo: no vencen */
+  fecha_validez: string | null
+  vencida: boolean
   fecha_entrega: string | null
   hora_entrega: string | null
   listo_dia_antes: boolean
@@ -306,6 +312,17 @@ export interface Cotizacion {
   items: CotizacionItem[]
   created_at: string
   updated_at: string
+}
+
+export interface ConfiguracionCotizacion {
+  nombre: string
+  telefono: string
+  email: string
+  direccion: string
+  redes: string
+  condiciones: string
+  datos_pago: string
+  dias_validez: number
 }
 
 export interface ProduccionItem {
