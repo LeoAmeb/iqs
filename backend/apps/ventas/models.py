@@ -1,7 +1,7 @@
 from datetime import date, timedelta
 from decimal import Decimal
 
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
 
@@ -50,6 +50,40 @@ class FolioCounter(models.Model):
             return counter.ultimo_folio
 
 
+class ConfiguracionCotizacion(models.Model):
+    """Datos del negocio que aparecen en el documento de cotización. Registro único."""
+
+    nombre = models.CharField(max_length=120, default="IdeasQSolucionan")
+    telefono = models.CharField(max_length=50, blank=True, default="")
+    email = models.EmailField(blank=True, default="")
+    direccion = models.CharField(max_length=255, blank=True, default="")
+    redes = models.CharField(max_length=255, blank=True, default="")
+    condiciones = models.TextField(blank=True, default="")
+    datos_pago = models.TextField(blank=True, default="")
+    dias_validez = models.PositiveSmallIntegerField(
+        default=7, validators=[MinValueValidator(1), MaxValueValidator(365)]
+    )
+    # En la base y no en disco: el almacenamiento del servidor se pierde en cada despliegue
+    logo = models.BinaryField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["pk"]
+        verbose_name = "Configuración de cotización"
+        verbose_name_plural = "Configuración de cotización"
+
+    def __str__(self) -> str:
+        return "Configuración de cotización"
+
+    @classmethod
+    def get(cls) -> "ConfiguracionCotizacion":
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj
+
+    def fecha_validez_sugerida(self) -> date:
+        return timezone.localdate() + timedelta(days=self.dias_validez)
+
+
 class Cotizacion(models.Model):
     folio = models.IntegerField(unique=True, db_index=True)
     cliente = models.ForeignKey(
@@ -62,14 +96,14 @@ class Cotizacion(models.Model):
     nombre_cliente = models.CharField(max_length=255, blank=True, default="")
     telefono = models.CharField(max_length=50, blank=True, default="")
     email = models.EmailField(blank=True, default="")
+    # NULL = cotizaciones previas a este campo: no vencen
+    fecha_validez = models.DateField(null=True, blank=True)
     fecha_entrega = models.DateField(null=True, blank=True)
     hora_entrega = models.TimeField(null=True, blank=True)
     # El trabajo debe terminar el día anterior a la entrega (ej. pintura que seca)
     listo_dia_antes = models.BooleanField(default=False)
     anticipo = models.DecimalField(max_digits=10, decimal_places=2, default=0)
-    forma_pago = models.CharField(
-        max_length=20, choices=FormaPago.choices, blank=True, default=""
-    )
+    forma_pago = models.CharField(max_length=20, choices=FormaPago.choices, blank=True, default="")
     notas = models.TextField(blank=True, default="")
     total = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     costo = models.DecimalField(max_digits=10, decimal_places=2, default=0)
@@ -99,6 +133,10 @@ class Cotizacion(models.Model):
     def __str__(self) -> str:
         return f"Cotización #{self.folio:04d}"
 
+    @property
+    def vencida(self) -> bool:
+        return self.fecha_validez is not None and self.fecha_validez < timezone.localdate()
+
 
 class Pedido(models.Model):
     folio = models.IntegerField(unique=True, db_index=True)
@@ -121,9 +159,7 @@ class Pedido(models.Model):
     # El trabajo debe terminar el día anterior a la entrega (ej. pintura que seca)
     listo_dia_antes = models.BooleanField(default=False)
     anticipo = models.DecimalField(max_digits=10, decimal_places=2, default=0)
-    forma_pago = models.CharField(
-        max_length=20, choices=FormaPago.choices, blank=True, default=""
-    )
+    forma_pago = models.CharField(max_length=20, choices=FormaPago.choices, blank=True, default="")
     notas = models.TextField(blank=True, default="")
     estatus = models.CharField(
         max_length=20,
@@ -219,7 +255,11 @@ class CotizacionItem(models.Model):
     margen = models.DecimalField(max_digits=5, decimal_places=2, default=0)
     # Horas totales de la línea (no por pieza). NULL = sin capturar; 0 = no requiere trabajo
     horas_trabajo = models.DecimalField(
-        max_digits=6, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(Decimal("0"))]
+        max_digits=6,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal("0"))],
     )
     detalles = models.JSONField(default=dict, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -259,7 +299,11 @@ class PedidoItem(models.Model):
     costo = models.DecimalField(max_digits=10, decimal_places=2, default=0)
     # Horas totales de la línea (no por pieza). NULL = sin capturar; 0 = no requiere trabajo
     horas_trabajo = models.DecimalField(
-        max_digits=6, decimal_places=2, null=True, blank=True, validators=[MinValueValidator(Decimal("0"))]
+        max_digits=6,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal("0"))],
     )
     detalles = models.JSONField(default=dict, blank=True)
     estatus_produccion = models.CharField(
