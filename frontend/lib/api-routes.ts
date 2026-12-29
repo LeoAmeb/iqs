@@ -47,6 +47,15 @@ export const API_ROUTES = {
     list: "/pedidos/",
     detail: (id: number | string) => `/pedidos/${id}/`,
   },
+  agenda: {
+    calendario: "/agenda/calendario/",
+    disponibilidad: "/agenda/disponibilidad/",
+    capacidad: "/agenda/capacidad/",
+    diasNoLaborables: {
+      list: "/agenda/dias-no-laborables/",
+      detail: (id: number | string) => `/agenda/dias-no-laborables/${id}/`,
+    },
+  },
   produccion: {
     list: "/produccion/",
     detail: (id: number | string) => `/produccion/${id}/`,

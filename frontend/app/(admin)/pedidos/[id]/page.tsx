@@ -2,12 +2,13 @@
 
 import { useState } from "react"
 import { useRouter, useParams } from "next/navigation"
-import { ArrowLeft, ChevronDown, ChevronUp, Trash2 } from "lucide-react"
+import { ArrowLeft, CalendarClock, ChevronDown, ChevronUp, Trash2 } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
@@ -16,7 +17,11 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { usePedido, useUpdatePedido, useDeletePedido } from "@/hooks/use-pedidos"
 import { useActualizarEstatusProduccion } from "@/hooks/use-produccion"
 import { formatMXN } from "@/lib/cotizador/calculos"
-import { ESTATUS_LABELS, ESTATUS_VARIANT } from "@/app/(admin)/pedidos/page"
+import { ESTATUS_LABELS, ESTATUS_VARIANT } from "@/lib/estatus-pedido"
+import { aHoras, formatoHora, sumarHoras } from "@/lib/agenda"
+import { useHasPermission } from "@/hooks/use-has-permission"
+import { PERMISSIONS } from "@/lib/permissions"
+import { DialogoReprogramar } from "@/components/agenda/dialogo-reprogramar"
 import type { EstatusPedido, EstatusProduccion, PedidoItem } from "@/types"
 
 const PROD_LABELS: Record<EstatusProduccion, string> = {
@@ -59,6 +64,8 @@ export default function PedidoDetallePage() {
   const deletePedido = useDeletePedido(id)
 
   const [liquidar, setLiquidar] = useState<LiquidarPendiente>(null)
+  const puedeEditar = useHasPermission(PERMISSIONS.PEDIDOS.EDIT)
+  const [reprogramar, setReprogramar] = useState(false)
   const [formaPagoLiquidar, setFormaPagoLiquidar] = useState<"" | "efectivo" | "transferencia" | "tarjeta">("")
 
   function cancelarLiquidacion() {
@@ -159,7 +166,17 @@ export default function PedidoDetallePage() {
             <p className="text-muted-foreground text-xs">Fecha de entrega</p>
             <p className={`font-medium ${vencido ? "text-destructive" : ""}`}>
               {pedido.fecha_entrega ?? "—"}
+              {pedido.hora_entrega && ` · ${formatoHora(pedido.hora_entrega)}`}
             </p>
+            {pedido.listo_dia_antes && (
+              <p className="text-xs text-muted-foreground">Listo un día antes</p>
+            )}
+            {puedeEditar && pedido.estatus !== "entregado" && pedido.estatus !== "cancelado" && (
+              <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => setReprogramar(true)}>
+                <CalendarClock className="h-3.5 w-3.5 mr-1" />
+                {pedido.fecha_entrega ? "Reprogramar" : "Asignar fecha"}
+              </Button>
+            )}
           </div>
           <div>
             <p className="text-muted-foreground text-xs">Total</p>
@@ -237,6 +254,13 @@ export default function PedidoDetallePage() {
           />
         ))}
       </div>
+
+      {reprogramar && (
+        <DialogoReprogramar
+          pedido={{ ...pedido, ...cargaPendiente(pedido.items) }}
+          onClose={() => setReprogramar(false)}
+        />
+      )}
 
       {/* Liquidar antes de marcar entregado */}
       <Dialog open={!!liquidar} onOpenChange={(open) => { if (!open) cancelarLiquidacion() }}>
@@ -318,6 +342,8 @@ function ItemProduccionCard({
           </Badge>
         </div>
 
+        <HorasItem key={item.horas_trabajo} item={item} />
+
         {/* Progreso visual */}
         <ProgresoProduccion estatus={item.estatus_produccion} />
 
@@ -368,6 +394,56 @@ function ItemProduccionCard({
         )}
       </CardContent>
     </Card>
+  )
+}
+
+/** Trabajo que falta: los ítems listos o entregados ya no ocupan agenda. */
+function cargaPendiente(items: PedidoItem[]) {
+  const pendientes = items.filter(
+    (i) => i.estatus_produccion === "pendiente" || i.estatus_produccion === "en_produccion"
+  )
+  return {
+    horas: sumarHoras(pendientes),
+    sin_horas: pendientes.some((i) => i.horas_trabajo === null),
+  }
+}
+
+/** Horas de la línea; se guardan al salir del campo si cambiaron. */
+function HorasItem({ item }: { item: PedidoItem }) {
+  const actualizar = useActualizarEstatusProduccion(item.id)
+  const puedeEditar = useHasPermission(PERMISSIONS.PRODUCCION.EDIT)
+  const guardadas = item.horas_trabajo === null ? null : Number(item.horas_trabajo)
+  const [texto, setTexto] = useState(guardadas?.toString() ?? "")
+
+  function guardar() {
+    const horas = aHoras(texto)
+    if (horas !== guardadas) {
+      actualizar.mutate(
+        { horas_trabajo: horas },
+        { onError: () => setTexto(guardadas?.toString() ?? "") }
+      )
+    }
+  }
+
+  return (
+    <div className="flex items-center gap-2 text-sm">
+      <Label htmlFor={`horas-${item.id}`} className="text-xs text-muted-foreground font-normal">
+        Horas de trabajo
+      </Label>
+      <Input
+        id={`horas-${item.id}`}
+        type="number"
+        min={0}
+        step={0.25}
+        value={texto}
+        onChange={(e) => setTexto(e.target.value)}
+        onBlur={guardar}
+        onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur() }}
+        disabled={!puedeEditar || actualizar.isPending}
+        placeholder="Sin capturar"
+        className="h-8 w-32 text-sm"
+      />
+    </div>
   )
 }
 

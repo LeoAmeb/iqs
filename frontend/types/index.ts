@@ -207,6 +207,8 @@ export interface PedidoItem {
   precio_unit: string
   total: string
   costo: string
+  /** Horas totales de la línea; null = sin capturar */
+  horas_trabajo: string | null
   detalles: Record<string, unknown>
   estatus_produccion: EstatusProduccion
   logs: PedidoItemLog[]
@@ -223,6 +225,7 @@ export interface Pedido {
   telefono: string
   fecha_entrega: string | null
   hora_entrega: string | null
+  listo_dia_antes: boolean
   anticipo: string
   forma_pago: FormaPago
   notas: string
@@ -273,6 +276,7 @@ export interface CotizacionItem {
   costo: string
   ganancia: string
   margen: string
+  horas_trabajo: string | null
   detalles: Record<string, unknown>
   created_at: string
   updated_at: string
@@ -287,6 +291,7 @@ export interface Cotizacion {
   email: string
   fecha_entrega: string | null
   hora_entrega: string | null
+  listo_dia_antes: boolean
   anticipo: string
   forma_pago: FormaPago
   notas: string
@@ -338,6 +343,72 @@ export interface CarritoItem {
   margen: number
   /** % de descuento manual aplicado sobre precio_unit (0-100) */
   descuento_pct?: number
+  /** Horas totales de la línea; null = sin capturar */
+  horas_trabajo: number | null
   /** inputs del formulario + config_snapshot de la categoría */
   detalles: Record<string, unknown>
+}
+
+// ─── Agenda ──────────────────────────────────────────────────────────────────
+
+export type NivelCarga = "disponible" | "casi_lleno" | "saturado" | "no_laborable"
+
+export interface EntregaAgenda {
+  id: number
+  folio: number
+  nombre_cliente: string
+  estatus: EstatusPedido
+  fecha_entrega: string
+  hora_entrega: string | null
+  listo_dia_antes: boolean
+  horas_pendientes: number
+  sin_horas: boolean
+  a_tiempo: boolean
+  inicio: string | null
+}
+
+export interface TrabajoAgenda {
+  pedido_id: number
+  folio: number
+  nombre_cliente: string
+  fecha_entrega: string
+  horas: number
+  es_inicio: boolean
+}
+
+export interface DiaCalendario {
+  fecha: string
+  laborable: boolean
+  motivo: string
+  nivel: NivelCarga
+  capacidad: number
+  horas_ocupadas: number
+  entregas: EntregaAgenda[]
+  trabajos: TrabajoAgenda[]
+}
+
+export interface Disponibilidad {
+  fecha: string
+  laborable: boolean
+  motivo: string
+  pasada: boolean
+  nivel: NivelCarga
+  capacidad: number
+  horas_ocupadas: number
+  horas_disponibles: number
+  entregas: number
+  cabe: boolean
+  inicio_sugerido: string | null
+  siguiente_fecha: string | null
+  pedidos_sin_horas: number
+}
+
+export type DiaSemana = "lunes" | "martes" | "miercoles" | "jueves" | "viernes" | "sabado" | "domingo"
+
+export type CapacidadSemanal = Record<DiaSemana, string>
+
+export interface DiaNoLaborable {
+  id: number
+  fecha: string
+  motivo: string
 }

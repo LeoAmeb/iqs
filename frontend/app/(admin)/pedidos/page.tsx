@@ -2,7 +2,7 @@
 
 import { Suspense, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
-import { Search, Eye, X, ArrowUp, ArrowDown, ArrowUpDown } from "lucide-react"
+import { CalendarDays, List, Search, Eye, X, ArrowUp, ArrowDown, ArrowUpDown } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -14,6 +14,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 
 import { usePedidos } from "@/hooks/use-pedidos"
 import { formatMXN } from "@/lib/cotizador/calculos"
+import { ESTATUS_LABELS, ESTATUS_VARIANT } from "@/lib/estatus-pedido"
+import { CalendarioPedidos } from "@/components/agenda/calendario-pedidos"
 import type { EstatusPedido, PedidoResumen } from "@/types"
 
 type SortField = "folio" | "nombre_cliente" | "fecha_entrega" | "total"
@@ -48,27 +50,46 @@ function urgenciaEntrega(fechaEntrega: string | null, estatus: EstatusPedido) {
   return { color: "text-muted-foreground", label: `Entrega: ${fechaEntrega}` }
 }
 
-export const ESTATUS_LABELS: Record<EstatusPedido, string> = {
-  pendiente: "Pendiente",
-  proximo: "Próximo",
-  urgente: "Urgente",
-  en_produccion: "En Producción",
-  listo: "Listo",
-  entregado: "Entregado",
-  cancelado: "Cancelado",
-}
-
-export const ESTATUS_VARIANT: Record<EstatusPedido, "default" | "secondary" | "destructive" | "outline"> = {
-  pendiente: "secondary",
-  proximo: "default",
-  urgente: "destructive",
-  en_produccion: "default",
-  listo: "outline",
-  entregado: "outline",
-  cancelado: "destructive",
-}
-
 function PedidosContent() {
+  const router = useRouter()
+  const searchParams = useSearchParams()
+  const enCalendario = searchParams.get("vista") === "calendario"
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Pedidos</h1>
+          <p className="text-muted-foreground">
+            {enCalendario ? "Entregas y carga de trabajo por día" : "Gestión de pedidos activos"}
+          </p>
+        </div>
+        <div className="flex gap-1.5" role="group" aria-label="Cambiar vista">
+          <Button
+            size="sm"
+            variant={enCalendario ? "outline" : "default"}
+            aria-pressed={!enCalendario}
+            onClick={() => router.replace("/pedidos")}
+          >
+            <List className="h-4 w-4 mr-1.5" /> Lista
+          </Button>
+          <Button
+            size="sm"
+            variant={enCalendario ? "default" : "outline"}
+            aria-pressed={enCalendario}
+            onClick={() => router.replace("/pedidos?vista=calendario")}
+          >
+            <CalendarDays className="h-4 w-4 mr-1.5" /> Calendario
+          </Button>
+        </div>
+      </div>
+
+      {enCalendario ? <CalendarioPedidos fechaInicial={searchParams.get("fecha")} /> : <ListaPedidos />}
+    </div>
+  )
+}
+
+function ListaPedidos() {
   const router = useRouter()
   const searchParams = useSearchParams()
   const [search, setSearch] = useState("")
@@ -104,11 +125,6 @@ function PedidosContent() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight">Pedidos</h1>
-        <p className="text-muted-foreground">Gestión de pedidos activos</p>
-      </div>
-
       {/* Filtro activo: pendientes */}
       {soloPendientes && (
         <div className="flex items-center gap-2 text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 dark:bg-amber-950 dark:text-amber-300 dark:border-amber-800 w-fit">

@@ -47,10 +47,11 @@ export function usePedido(id: number) {
 export function useUpdatePedido(id: number) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (payload: Partial<Pick<Pedido, "estatus" | "nombre_cliente" | "telefono" | "fecha_entrega" | "hora_entrega" | "anticipo" | "forma_pago" | "notas">>) =>
+    mutationFn: (payload: Partial<Pick<Pedido, "estatus" | "nombre_cliente" | "telefono" | "fecha_entrega" | "hora_entrega" | "listo_dia_antes" | "anticipo" | "forma_pago" | "notas">>) =>
       api.patch<Pedido>(API_ROUTES.pedidos.detail(id), payload).then((r) => r.data),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["pedidos"] })
+      qc.invalidateQueries({ queryKey: ["agenda"] })
       toast.success("Pedido actualizado")
     },
     onError: () => toast.error("Error al actualizar el pedido"),
@@ -63,6 +64,7 @@ export function useDeletePedido(id: number) {
     mutationFn: () => api.delete(API_ROUTES.pedidos.detail(id)),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["pedidos"] })
+      qc.invalidateQueries({ queryKey: ["agenda"] })
       toast.success("Pedido eliminado")
     },
     onError: () => toast.error("Error al eliminar el pedido"),
@@ -109,6 +111,7 @@ interface CotizacionItemUpdatePayload {
   costo?: number
   ganancia?: number
   margen?: number
+  horas_trabajo?: number | null
   detalles?: Record<string, unknown>
 }
 
@@ -120,6 +123,7 @@ export function useProcederCotizacion() {
     onSuccess: (pedido) => {
       qc.invalidateQueries({ queryKey: ["cotizaciones"] })
       qc.invalidateQueries({ queryKey: ["pedidos"] })
+      qc.invalidateQueries({ queryKey: ["agenda"] })
       toast.success(`Pedido #${String(pedido.folio).padStart(4, "0")} generado`)
     },
     onError: () => toast.error("Error al generar el pedido"),
@@ -154,6 +158,7 @@ interface CotizacionItemPayload {
   costo: number
   ganancia: number
   margen: number
+  horas_trabajo: number | null
   detalles: Record<string, unknown>
 }
 
@@ -164,6 +169,7 @@ interface CotizacionPayload {
   email?: string
   fecha_entrega?: string | null
   hora_entrega?: string | null
+  listo_dia_antes?: boolean
   anticipo?: number
   forma_pago?: string
   notas?: string
